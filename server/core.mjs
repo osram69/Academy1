@@ -9,7 +9,8 @@ import { createAdminUser, resetAdminPassword } from "./admin-accounts.mjs";
 import { translateFields, translatorProvider } from "./translate.mjs";
 import { bankDetails, createSession, isPaid, methodStatus, paypalVerifyWebhook, stripeClient, stripeWebhookSecret } from "./payments.mjs";
 import { activePromo, findGlobalCoupon, getSettings, invalidateSettings } from "./settings.mjs";
-import { CONTACT_TOPICS, mailConfigured, mailMissing, sendContactEmails, sendOrderEmails } from "./mail.mjs";
+import { CONTACT_TOPICS, mailConfigured, mailMissing, sendAdminCode, sendContactEmails, sendOrderEmails } from "./mail.mjs";
+import { CODE_MINUTES, maskEmail, mfaValid, sendCode, twoFactorRequired, verifyCode } from "./admin-2fa.mjs";
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 export const db = SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -268,8 +269,12 @@ export async function checkoutReturn(ref, outcome) {
 // "trainer": solo Materiali (file) e Board; le rotte lo ammettono esplicitamente con level "trainer", tutte le altre lo respingono.
 const adminRole = (row) => (row?.ruolo === "trainer" ? "trainer" : row?.ruolo === "administrator" ? "administrator" : "superuser");
 
-/** Verifica il JWT Supabase e il livello richiesto. Restituisce { denied } oppure { email, ruolo }. */
-export async function adminIdentity(authHeader, level = "administrator") {
+/**
+ * Verifica il JWT Supabase e il livello richiesto. Restituisce { denied } oppure { email, ruolo, user }.
+ * Per administrator e superuser serve anche la verifica a due passaggi (codice via email) ancora valida: `skipMfa` la salta,
+ * solo per le rotte che servono a farla (/api/admin/2fa).
+ */
+export async function adminIdentity(authHeader, level = "administrator", { skipMfa = false } = {}) {
   if (!db) return { denied: fail(503, "Database non configurato.") };
   const token = String(authHeader || "").replace(/^Bearer /i, "");
   const { data } = token ? await db.auth.getUser(token) : { data: null };
@@ -280,7 +285,35 @@ export async function adminIdentity(authHeader, level = "administrator") {
   const ruolo = adminRole(row);
   if (level === "superuser" && ruolo !== "superuser") return { denied: fail(403, "Serve il livello superuser.") };
   if (ruolo === "trainer" && level !== "trainer") return { denied: fail(403, "Il livello trainer non ha accesso a questa funzione.") };
-  return { email, ruolo };
+  if (!skipMfa && twoFactorRequired(ruolo, mailConfigured()) && !mfaValid(data.user.app_metadata)) {
+    return { denied: { status: 403, body: { error: "Serve la verifica a due passaggi: accedi di nuovo e inserisci il codice ricevuto via email.", code: "2fa" } } };
+  }
+  return { email, ruolo, user: data.user };
+}
+
+/* ----- verifica a due passaggi (codice via email), vedi server/admin-2fa.mjs ----- */
+
+const twoFactorDeps = () => ({
+  send: (email, code) => sendAdminCode(email, code, CODE_MINUTES),
+  rateLimited,
+  setMfa: async (user, until) => {
+    const { error } = await db.auth.admin.updateUserById(user.id, { app_metadata: { ...(user.app_metadata ?? {}), mfa_until: until } });
+    if (error) throw error;
+  },
+  now: () => Date.now(),
+});
+
+/** GET: serve la verifica a questo utente e l'ha già fatta? POST { action: "send" } invia il codice; { action: "verify", challenge, code } lo controlla. */
+export async function adminTwoFactor(authHeader, method, body, ip) {
+  const who = await adminIdentity(authHeader, "trainer", { skipMfa: true });
+  if (who.denied) return who.denied;
+  const required = twoFactorRequired(who.ruolo, mailConfigured());
+  if (method === "GET") return ok({ required, verified: !required || mfaValid(who.user.app_metadata), until: Number(who.user.app_metadata?.mfa_until) || null, to: maskEmail(who.email) });
+  if (!required) return fail(400, "La verifica a due passaggi non è richiesta per questo utente.");
+  if (rateLimited(`2fa-ip:${ip}`, 30, 10 * 60_000)) return TOO_MANY();
+  if (body?.action === "send") return sendCode(who, twoFactorDeps());
+  if (body?.action === "verify") return verifyCode(who, body, twoFactorDeps());
+  return fail(400, "Richiesta non valida.");
 }
 
 export async function adminGate(authHeader, level) {

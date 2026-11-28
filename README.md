@@ -139,6 +139,23 @@ come secondaria, e imposta l'offerta della campagna sulle conversioni solo quand
 
 Sviluppo locale: `npm run dev` (sito e API sulla stessa porta, 3000).
 
+### Indirizzo del pannello
+
+Di default è `/admin`. In produzione imposta `NEXT_PUBLIC_ADMIN_PATH` (per esempio `/gestione-k7q2m9x4`) nelle variabili di build di Hostinger e
+ricompila: il pannello passa a quell'indirizzo e `/admin` mostra la home. Non è una protezione da sola (la protezione è l'accesso con la verifica
+a due passaggi), serve a non essere trovati dai tentativi automatici. Non scrivere il valore in documenti pubblici: il repository è pubblico.
+
+### Verifica a due passaggi
+
+Per **administrator** e **superuser** (non per i trainer; gli studenti usano l'area `/materiali`, che è un'altra cosa), dopo email e password il sito
+invia un **codice a 6 cifre all'email registrata** e lo chiede in sei riquadri (si può incollare). Il codice vale 10 minuti, la verifica 12 ore.
+
+- Serve la posta SMTP configurata (`SMTP_*`): senza, la verifica non parte, per non lasciare tutti fuori. `ADMIN_2FA=off` la spegne.
+- Le rotte `/api/admin/*` la controllano sempre. Per fare controllare la verifica anche al database (così chi ha solo email e password non può
+  parlare direttamente con Supabase) esegui `supabase/migrazione-11.sql` **dopo** aver provato l'accesso con il codice, poi accendi l'interruttore:
+  `update public.admin_security set require_2fa = true where id = 1;`. Per spegnerlo: stessa riga con `false`.
+- Se perdi l'accesso alla posta di un amministratore, un altro superuser può cambiargli la email; in emergenza `ADMIN_2FA=off` sul server.
+
 ## Setup Supabase (una tantum)
 
 1. Crea un progetto su supabase.com.

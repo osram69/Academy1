@@ -1,4 +1,5 @@
 import { lang, withLang } from "../i18n";
+import { adminHref } from "./adminPath";
 
 /** Navigazione interna senza ricaricare la pagina (history API). Gli indirizzi sono percorsi veri: /corsi, /corso/<id>-..., /eventi/...
  *  Nelle lingue diverse dall'italiano portano il prefisso (/en/corsi): lo aggiunge `navigate`, chi la chiama usa i percorsi semplici. */
@@ -9,7 +10,7 @@ export const NAV_EVENT = "app:navigate";
 export const fromLegacy = (href: string) => (href.startsWith("#/") ? href.slice(1) : href);
 
 export function navigate(to: string, replace = false) {
-  const url = withLang(fromLegacy(to));
+  const url = withLang(adminHref(fromLegacy(to)));
   if (url === window.location.pathname + window.location.search + window.location.hash) return;
   window.history[replace ? "replaceState" : "pushState"](null, "", url);
   window.dispatchEvent(new Event(NAV_EVENT));
@@ -28,7 +29,7 @@ export function installLinkInterceptor() {
     if (!internal) return;
     e.preventDefault();
     // già su quella pagina (logo o "Home" dalla home): non c'è nulla da caricare, si torna in cima
-    if (withLang(fromLegacy(href)) === window.location.pathname + window.location.search) {
+    if (withLang(adminHref(fromLegacy(href))) === window.location.pathname + window.location.search) {
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }

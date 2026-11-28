@@ -1,4 +1,5 @@
 import { navigate } from "../lib/nav";
+import { adminHref } from "../lib/adminPath";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, supabaseConfigured } from "../lib/supabase";
@@ -9,6 +10,7 @@ import { OrdersPage } from "./Orders";
 import { EventsAdmin } from "./Events";
 import { MaterialiPage } from "./Materiali";
 import { AulePage, aulaStatus, type Aula } from "./Aule";
+import { TwoFactor } from "./TwoFactor";
 import { translateFromItalian } from "./translate";
 import { RichEditor } from "./RichEditor";
 
@@ -129,7 +131,7 @@ function Shell({ children, right, role }: { children: ReactNode; right?: ReactNo
     <div className="min-h-screen bg-paper">
       <header className="border-b border-ink/10 bg-ink text-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 py-4">
-          <a href="/admin" className="flex items-center gap-3" aria-label="Cube Academy — Gestione corsi">
+          <a href={adminHref("/admin")} className="flex items-center gap-3" aria-label="Cube Academy — Gestione corsi">
             <img src="/img/logo-cube-academy.webp" alt="Cube Academy" width={640} height={111} className="h-7 w-auto" />
             <span className="border-l border-white/20 pl-3 font-display text-[15px] font-semibold tracking-tight text-ember">Gestione</span>
           </a>
@@ -149,7 +151,7 @@ function Shell({ children, right, role }: { children: ReactNode; right?: ReactNo
           >
             <nav className="flex flex-col gap-1 text-[14px] font-medium md:flex-row md:items-center md:gap-5 md:text-[13px]" aria-label="Sezioni del pannello">
               {[["/admin", "Corsi"], ["/admin/eventi", "Eventi"], ["/admin/iscrizioni", "Iscrizioni"], ["/admin/materiali", "Materiali"], ["/admin/aule", "Aule"], ["/admin/impostazioni", "Impostazioni"]].filter(([h]) => (role === "trainer" ? h === "/admin/materiali" : role !== "administrator" || h !== "/admin/impostazioni")).map(([h, l]) => (
-                <a key={h} href={h} className="py-1.5 text-white/75 hover:text-white md:py-0" onClick={() => setMenu(false)}>{l}</a>
+                <a key={h} href={adminHref(h)} className="py-1.5 text-white/75 hover:text-white md:py-0" onClick={() => setMenu(false)}>{l}</a>
               ))}
             </nav>
             <div className="flex flex-col items-start gap-3 border-t border-white/10 pt-4 text-[13px] md:flex-row md:items-center md:border-0 md:pt-0">
@@ -563,7 +565,7 @@ function Edit({ id }: { id: string }) {
     <form onSubmit={save} className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <a href="/admin" className="text-[13px] text-flame hover:underline">← Torna all'elenco</a>
+          <a href={adminHref("/admin")} className="text-[13px] text-flame hover:underline">← Torna all'elenco</a>
           <h1 className="mt-1 font-display text-2xl font-bold tracking-tight">{isNew ? (isWs ? "Nuovo workshop" : "Nuovo corso") : `${isWs ? "Modifica workshop" : "Modifica corso"} #${id}`}</h1>
         </div>
         <button className={btnPrimary} disabled={busy}>{busy ? "Salvataggio…" : isWs ? "Salva workshop" : "Salva corso"}</button>
@@ -934,12 +936,42 @@ export function Admin({ hash }: { hash: string }) {
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [role, setRole] = useState<AdminRole | null>(null);
   const uid = session?.user.id;
+
+  // verifica a due passaggi (codice via email) per administrator e superuser: "checking" = lo chiede al server, "needed" = serve il codice
+  const [mfa, setMfa] = useState<"checking" | "needed" | "ok">("checking");
+  const [mfaUntil, setMfaUntil] = useState<number | null>(null);
+  const accessToken = session?.access_token;
+  useEffect(() => {
+    if (!uid || !accessToken || mfa !== "checking") return;
+    let alive = true;
+    fetch("/api/admin/2fa", { headers: { Authorization: `Bearer ${accessToken}` } })
+      .then(async (r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!alive) return;
+        // se il server non risponde o non riconosce l'utente si prosegue: le rotte e il database controllano comunque
+        setMfaUntil(j?.required && j.verified && j.until ? Number(j.until) : null);
+        setMfa(j && j.required && !j.verified ? "needed" : "ok");
+      })
+      .catch(() => alive && setMfa("ok"));
+    return () => {
+      alive = false;
+    };
+  }, [uid, accessToken, mfa]);
+  useEffect(() => setMfa("checking"), [uid]);
+  // allo scadere della verifica (12 ore) si richiede di nuovo il codice
+  useEffect(() => {
+    if (mfa !== "ok" || !mfaUntil) return;
+    const id = setTimeout(() => setMfa("checking"), Math.min(Math.max(mfaUntil - Date.now(), 1000), 2 ** 31 - 1));
+    return () => clearTimeout(id);
+  }, [mfa, mfaUntil]);
+
   useEffect(() => {
     if (!uid) {
       setIsAdmin(null);
       setRole(null);
       return;
     }
+    if (mfa !== "ok") return;
     // admin_role() esiste dopo la migrazione 9; prima, ogni amministratore è a tutti gli effetti superuser
     supabase.rpc("admin_role").then(({ data, error }) => {
       if (!error) {
@@ -952,12 +984,14 @@ export function Admin({ hash }: { hash: string }) {
         setRole(!e && ok === true ? "superuser" : null);
       });
     });
-  }, [uid]);
+  }, [uid, mfa]);
 
   if (!supabaseConfigured)
     return <div className="grid min-h-screen place-items-center px-6 text-center text-err">Supabase non configurato: mancano VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY.</div>;
   if (session === undefined) return <div className="grid min-h-screen place-items-center text-steel">Caricamento…</div>;
   if (!session) return <Login />;
+  if (mfa === "checking") return <div className="grid min-h-screen place-items-center text-steel">Verifica dell'accesso…</div>;
+  if (mfa === "needed") return <TwoFactor session={session} onVerified={() => { setMfaUntil(null); setMfa("checking"); }} />;
 
   const m = hash.match(/^#\/admin\/corso\/([^/]+)/);
   return (

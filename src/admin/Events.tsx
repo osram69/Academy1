@@ -1,4 +1,5 @@
 import { navigate } from "../lib/nav";
+import { adminHref } from "../lib/adminPath";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { supabase } from "../lib/supabase";
 import { Field, btnCls, btnPrimary, inputCls } from "./Admin";
@@ -193,7 +194,7 @@ function Edit({ id }: { id: string }) {
     <form onSubmit={save} className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <a href="/admin/eventi" className="text-[13px] text-flame hover:underline">← Torna agli eventi</a>
+          <a href={adminHref("/admin/eventi")} className="text-[13px] text-flame hover:underline">← Torna agli eventi</a>
           <h1 className="mt-1 font-display text-2xl font-bold tracking-tight">{isNew ? "Nuovo evento" : `Modifica evento #${id}`}</h1>
         </div>
         <div className="flex gap-2">

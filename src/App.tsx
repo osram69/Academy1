@@ -12,6 +12,7 @@ import { bySlug } from "./data";
 import { lang, langFromPath, stripLang, t } from "./i18n";
 import { applySeo, type SeoInput } from "./lib/seo";
 import { NAV_EVENT, fromLegacy, installLangLinks, installLinkInterceptor, navigate } from "./lib/nav";
+import { adminInternal, isAdminPath } from "./lib/adminPath";
 
 /** Pagine caricate a richiesta: la home resta nel pacchetto iniziale, le altre (e l'area admin) arrivano solo quando servono. */
 function lazyPage<T extends ComponentType<any>>(factory: () => Promise<{ default: T }>) {
@@ -37,7 +38,7 @@ type Route = { page: "home" } | { page: "admin" } | { page: "catalog" } | { page
 
 export function parseRoute(path: string): Route {
   const parts = stripLang(path.split("?")[0]).split("/").filter(Boolean);
-  if (parts[0] === "admin") return { page: "admin" };
+  if (isAdminPath(`/${parts.join("/")}`)) return { page: "admin" };
   if (parts[0] === "corsi") return { page: "catalog" };
   if (parts[0] === "contatti") return { page: "contact" };
   if (parts[0] === "corso-architettura-software") return { page: "landing" };
@@ -194,7 +195,7 @@ export default function App() {
       page = <Home />;
   }
 
-  if (route.page === "admin") return <Suspense fallback={null}><Admin hash={`#${path}`} /></Suspense>;
+  if (route.page === "admin") return <Suspense fallback={null}><Admin hash={`#${adminInternal(path)}`} /></Suspense>;
 
   return (
     <div className="min-h-screen bg-paper">

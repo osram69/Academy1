@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import App, { preloadPublicPages, preloadRoute } from "../App";
 import { loadCourses } from "../data";
 import { t } from "../i18n";
+import { isAdminPath } from "../lib/adminPath";
 
 function LoadError({ retry }: { retry: () => void }) {
   return (
@@ -31,7 +32,7 @@ export default function ClientApp() {
       setState("ready");
     } catch (e) {
       console.error(e);
-      setState(window.location.pathname.startsWith("/admin") ? "ready" : "error");
+      setState(isAdminPath(window.location.pathname) ? "ready" : "error");
     }
   }, []);
 

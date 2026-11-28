@@ -29,6 +29,13 @@ async function send({ to, subject, html, text, replyTo }) {
   await getTransport().sendMail({ from: `"${process.env.MAIL_FROM_NAME || "Cube Academy"}" <${from}>`, to, subject, html, text, replyTo });
 }
 
+/** Codice a 6 cifre per l'accesso al pannello (verifica a due passaggi). */
+export async function sendAdminCode(to, code, minutes = 10) {
+  const text = `Il tuo codice di accesso al pannello Cube Academy è: ${code}\n\nVale ${minutes} minuti. Se non hai appena fatto l'accesso, ignora questa email e cambia la password.`;
+  const html = `<p>Il tuo codice di accesso al pannello Cube Academy è:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px;font-family:monospace">${code}</p><p>Vale ${minutes} minuti. Se non hai appena fatto l'accesso, ignora questa email e cambia la password.</p>`;
+  await send({ to, subject: `Codice di accesso Cube Academy: ${code}`, html, text });
+}
+
 const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const LOCALES = { it: "it-IT", en: "en-GB", fr: "fr-FR", de: "de-DE" };
 
