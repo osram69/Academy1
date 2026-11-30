@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { generatePassword } from "../../shared/password.mjs";
 import { Field, btnCls, btnPrimary, inputCls, openBoard } from "./Admin";
@@ -7,6 +7,14 @@ import { Field, btnCls, btnPrimary, inputCls, openBoard } from "./Admin";
    o disattivano (la disattivazione ferma i nuovi accessi e scollega gli allievi, non i trainer) e si eliminano con tutti i loro dati.
    Si entra come trainer dal pulsante "Entra". Le password restano visibili e copiabili, come per i materiali. */
 
+/** Persona collegata adesso (la board non conosce l'email di chi entra con nome e cognome). */
+export interface Collegato {
+  name: string;
+  email: string | null;
+  ruolo: "trainer" | "allievo";
+  stanza: string | null; // null = aula principale
+}
+
 export interface Aula {
   name: string;
   configured: boolean;
@@ -14,6 +22,7 @@ export interface Aula {
   until: number | null;
   active: boolean;
   online: number;
+  collegati?: Collegato[];
   stanze: number;
   updatedAt: number;
 }
@@ -167,11 +176,12 @@ export function AulePage({ session }: { session: Session }) {
         ) : (
           <table className="w-full min-w-[760px] text-left text-[13.5px]">
             <thead className="border-b border-ink/10 text-[12px] uppercase tracking-wide text-steel">
-              <tr><th className="px-4 py-3">Aula</th><th className="px-4 py-3">Stato</th><th className="px-4 py-3">Password</th><th className="px-4 py-3">Ora</th><th className="px-4 py-3" /></tr>
+              <tr><th className="px-4 py-3">Aula</th><th className="px-4 py-3">Stato</th><th className="px-4 py-3">Password</th><th className="px-4 py-3">Collegati ora</th><th className="px-4 py-3" /></tr>
             </thead>
             <tbody className="divide-y divide-ink/5">
               {[...aule].sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name)).map((a) => (
-                <tr key={a.name} className={a.active ? "" : "text-ink/55"}>
+                <Fragment key={a.name}>
+                <tr className={a.active ? "" : "text-ink/55"}>
                   <td className="px-4 py-3"><b>{a.name}</b><div className="text-[12px] text-steel">{a.stanze ? `${a.stanze} stanze · ` : ""}modificata il {day(a.updatedAt)}</div></td>
                   <td className="px-4 py-3">
                     <span className={`rounded-full px-2.5 py-1 text-[12px] font-semibold ${a.active ? "bg-mint/15 text-mint" : a.configured ? "bg-err/10 text-err" : "bg-sand text-steel"}`}>{aulaStatus(a)}</span>
@@ -179,7 +189,7 @@ export function AulePage({ session }: { session: Session }) {
                   <td className="px-4 py-3">
                     {a.password ? <><code>{a.password}</code> <button className="ml-2 text-flame hover:underline" onClick={() => copy(a.password!, "Password copiata.")}>Copia</button></> : <span className="text-steel">{a.configured ? "non rileggibile" : "—"}</span>}
                   </td>
-                  <td className="px-4 py-3">{a.online ? <b>{a.online} collegati</b> : <span className="text-steel">nessuno</span>}</td>
+                  <td className="px-4 py-3">{a.online ? <b>{a.collegati?.length ?? a.online} {(a.collegati?.length ?? a.online) === 1 ? "persona" : "persone"}</b> : <span className="text-steel">nessuno</span>}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-right">
                     <button className="mr-3 font-semibold text-flame hover:underline" onClick={() => enter(a)}>Entra</button>
                     {a.configured && <button className="mr-3 text-flame hover:underline" onClick={() => toggle(a)}>{a.active ? "Disattiva" : "Attiva"}</button>}
@@ -187,6 +197,23 @@ export function AulePage({ session }: { session: Session }) {
                     <button className="text-err hover:underline" onClick={() => remove(a)}>Elimina</button>
                   </td>
                 </tr>
+                {!!a.collegati?.length && (
+                  <tr className="bg-sand/30">
+                    <td colSpan={5} className="px-4 py-3">
+                      <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3" aria-label={`Collegati in ${a.name}`}>
+                        {a.collegati.map((c, i) => (
+                          <li key={i} className="min-w-0 text-[13px] leading-snug">
+                            <span className="font-semibold">{c.name}</span>
+                            {c.ruolo === "trainer" && <span className="ml-1.5 rounded bg-flame/10 px-1.5 py-0.5 text-[11px] font-semibold text-flame">trainer</span>}
+                            {c.stanza && <span className="ml-1.5 text-[12px] text-steel">· {c.stanza}</span>}
+                            <div className="truncate text-[12px] text-steel">{c.email ?? "email non indicata"}</div>
+                          </li>
+                        ))}
+                      </ul>
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>
