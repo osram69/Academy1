@@ -52,7 +52,11 @@ const roomQuery = (name) => (ROOM.test(String(name || "")) ? `?room=${encodeURIC
 export async function listAule(ruolo, fetchImpl) {
   const r = await boardAdminCall("GET", "/auth/aule", undefined, fetchImpl);
   if (r.status !== 200) return r;
-  const aule = (r.body.aule || []).map((a) => (ruolo === "trainer" ? { ...a, password: null } : a));
+  // dei collegati arrivano al browser solo nome, ruolo e stanza: l'email (se la board la conosce) resta sul server
+  const aule = (r.body.aule || []).map((a) => {
+    const conPresenze = { ...a, collegati: (a.collegati || []).map(({ name, ruolo: r, stanza }) => ({ name, ruolo: r, stanza })) };
+    return ruolo === "trainer" ? { ...conPresenze, password: null } : conPresenze;
+  });
   return ok({ aule });
 }
 export const createAula = (body, fetchImpl) => boardAdminCall("POST", "/auth/aule", { name: body?.name, password: body?.password, ...(body?.until !== undefined ? { until: body.until } : {}) }, fetchImpl);

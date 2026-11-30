@@ -64,3 +64,14 @@ test("errori della board: il messaggio passa; 401 diventa un'indicazione sul seg
   delete process.env.BOARD_URL;
   assert.equal((await listAule("administrator", reply(200, {}))).status, 503);
 });
+
+test("listAule: dei collegati al browser arrivano nome, ruolo e stanza, mai l'email", async () => {
+  const aule = [{ name: "a", online: 2, collegati: [{ name: "Paola Rossi", email: "paola@cubeng.it", ruolo: "trainer", stanza: null }, { name: "Mario Verdi", email: null, ruolo: "allievo", stanza: "Stanza 2" }] }];
+  for (const ruolo of ["administrator", "trainer"]) {
+    const r = await listAule(ruolo, reply(200, { ok: true, aule }));
+    assert.deepEqual(r.body.aule[0].collegati, [{ name: "Paola Rossi", ruolo: "trainer", stanza: null }, { name: "Mario Verdi", ruolo: "allievo", stanza: "Stanza 2" }]);
+    assert.ok(!JSON.stringify(r.body).includes("paola@cubeng.it"));
+  }
+  const vecchia = await listAule("administrator", reply(200, { ok: true, aule: [{ name: "b" }] }));
+  assert.deepEqual(vecchia.body.aule[0].collegati, [], "una board non ancora aggiornata (senza il campo) non rompe l'elenco");
+});
