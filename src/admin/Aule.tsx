@@ -50,6 +50,8 @@ export function AulePage({ session }: { session: Session }) {
   const [orig, setOrig] = useState("");
   const [f, setF] = useState<Form>(EMPTY);
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastAt, setLastAt] = useState<number | null>(null);
 
   const call = useCallback(
     async (method: string, query = "", body?: unknown) => {
@@ -64,8 +66,16 @@ export function AulePage({ session }: { session: Session }) {
     },
     [session.access_token]
   );
-  const load = useCallback(() => call("GET").then((j) => (setErr(""), setAule(j.aule as Aula[]))).catch((e: Error) => (setErr(e.message), setAule((cur) => cur ?? []))), [call]);
+  const load = useCallback(() => call("GET").then((j) => (setErr(""), setAule(j.aule as Aula[]), setLastAt(Date.now()))).catch((e: Error) => (setErr(e.message), setAule((cur) => cur ?? []))), [call]);
   useEffect(() => void load(), [load]);
+
+  /** Nuova richiesta dell'elenco, solo su richiesta (niente aggiornamento automatico: non carica la rete di casa). Una alla volta, con una breve pausa. */
+  const refresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    await Promise.all([load(), new Promise((r) => setTimeout(r, 1500))]);
+    setRefreshing(false);
+  };
 
   const copy = (text: string, done: string) => {
     setErr("");
@@ -175,7 +185,13 @@ export function AulePage({ session }: { session: Session }) {
         ) : (
           <table className="w-full min-w-[900px] text-left text-[13.5px]">
             <thead className="border-b border-ink/10 text-[12px] uppercase tracking-wide text-steel">
-              <tr><th className="px-4 py-3">Aula</th><th className="px-4 py-3">Stato</th><th className="px-4 py-3">Password</th><th className="px-4 py-3">Collegati ora</th><th className="px-4 py-3">Partecipanti</th><th className="px-4 py-3" /></tr>
+              <tr><th className="px-4 py-3">Aula</th><th className="px-4 py-3">Stato</th><th className="px-4 py-3">Password</th><th className="px-4 py-3">Collegati ora</th><th className="px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    Partecipanti
+                    <button type="button" onClick={refresh} disabled={refreshing} title="Chiede di nuovo alla board chi è collegato" className="rounded-md border border-ink/20 px-2 py-0.5 text-[12px] font-semibold normal-case tracking-normal text-flame hover:border-flame disabled:opacity-60">{refreshing ? "Aggiorno…" : "Aggiorna"}</button>
+                  </div>
+                  {lastAt && <div className="mt-1 text-[11px] font-normal normal-case tracking-normal text-steel">aggiornato alle {new Date(lastAt).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</div>}
+                </th><th className="px-4 py-3" /></tr>
             </thead>
             <tbody className="divide-y divide-ink/5">
               {[...aule].sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name)).map((a) => (
