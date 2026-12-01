@@ -59,7 +59,7 @@ export async function listAule(ruolo, fetchImpl) {
   });
   return ok({ aule });
 }
-export const createAula = (body, fetchImpl) => boardAdminCall("POST", "/auth/aule", { name: body?.name, password: body?.password, ...(body?.until !== undefined ? { until: body.until } : {}) }, fetchImpl);
+export const createAula = (body, fetchImpl) => boardAdminCall("POST", "/auth/aule", { name: typeof body?.name === "string" ? body.name.trim().toUpperCase() : body?.name, password: body?.password, ...(body?.until !== undefined ? { until: body.until } : {}) }, fetchImpl);
 export function updateAula(name, body, fetchImpl) {
   const q = roomQuery(name);
   if (!q) return fail(400, "Nome non valido.");

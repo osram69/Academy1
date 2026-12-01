@@ -110,7 +110,7 @@ export function AulePage({ session }: { session: Session }) {
     const until = endOfDay(f.until);
     const ok =
       edit === "new"
-        ? await run(() => call("POST", "", { name: f.name.trim(), password: f.password, ...(until ? { until } : {}) }), `Aula "${f.name.trim()}" creata.`)
+        ? await run(() => call("POST", "", { name: f.name.trim().toUpperCase(), password: f.password, ...(until ? { until } : {}) }), `Aula "${f.name.trim()}" creata.`)
         : await run(
             // la password si invia solo se è cambiata: rinviarla uguale non serve e la sessione resterebbe com'è
             () => call("PATCH", `?room=${encodeURIComponent(edit!)}`, { until, ...(f.password && f.password !== orig ? { password: f.password } : {}) }),
@@ -154,8 +154,8 @@ export function AulePage({ session }: { session: Session }) {
         <form onSubmit={submit} className={`${card} space-y-4`}>
           <h2 className="font-display text-lg font-bold">{edit === "new" ? "Nuova aula" : `Modifica ${edit}`}</h2>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Nome dell'aula" hint="Solo lettere, numeri, - e _ (es. CPSA-F_Dic26). Non si cambia dopo.">
-              <input className={inputCls} value={f.name} disabled={edit !== "new"} required maxLength={64} pattern="[A-Za-z0-9_\-]+" onChange={(e) => setF({ ...f, name: e.target.value })} />
+            <Field label="Nome dell'aula" hint="Solo lettere, numeri, - e _ (es. CPSA-F_DIC26): si scrive sempre in maiuscolo. Non si cambia dopo.">
+              <input className={`${inputCls} uppercase`} autoCapitalize="characters" value={f.name} disabled={edit !== "new"} required maxLength={64} pattern="[A-Za-z0-9_\-]+" onChange={(e) => setF({ ...f, name: e.target.value.toUpperCase() })} />
             </Field>
             <Field label="Password della sessione" hint={edit !== "new" && !orig ? "Password attuale non rileggibile: scrivine una nuova o lascia vuoto per non cambiarla." : "Da 8 caratteri. Cambiarla non scollega chi è già dentro."}>
               <div className="flex gap-2">

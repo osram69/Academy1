@@ -41,7 +41,7 @@ test("listAule: chiama la board con la firma e toglie le password ai trainer", a
 test("create/update/delete: inoltrano solo i campi previsti e rifiutano nomi non validi senza chiamare la board", async () => {
   const f = reply(200, { ok: true });
   await createAula({ name: "x", password: "pw123456", until: null, extra: "no" }, f);
-  assert.deepEqual(JSON.parse(reply.last.init.body), { name: "x", password: "pw123456", until: null });
+  assert.deepEqual(JSON.parse(reply.last.init.body), { name: "X", password: "pw123456", until: null }, "il nome si crea in maiuscolo");
   await updateAula("x", { until: 5, evil: 1 }, f);
   assert.equal(reply.last.url, "https://board.example/auth/aule?room=x");
   assert.deepEqual(JSON.parse(reply.last.init.body), { until: 5 });
@@ -74,4 +74,10 @@ test("listAule: dei collegati al browser arrivano nome, ruolo e stanza, mai l'em
   }
   const vecchia = await listAule("administrator", reply(200, { ok: true, aule: [{ name: "b" }] }));
   assert.deepEqual(vecchia.body.aule[0].collegati, [], "una board non ancora aggiornata (senza il campo) non rompe l'elenco");
+});
+
+test("createAula: il nome dell'aula parte sempre in maiuscolo verso la board", async () => {
+  const f = reply(200, { ok: true, name: "CPSA-F_DIC26" });
+  await createAula({ name: "  cpsa-f_dic26 ", password: "dicembre-2026" }, f);
+  assert.equal(JSON.parse(reply.last.init.body).name, "CPSA-F_DIC26");
 });
