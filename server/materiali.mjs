@@ -271,11 +271,15 @@ export function resolve(parts) {
     return null;
   }
   const full = path.join(root, ...parts.slice(1));
+  // percorso non ancora esistente (upload, nuova cartella): si controlla il primo antenato che esiste, così un link simbolico a monte non porta fuori
   let real = full;
-  try {
-    real = fs.realpathSync(full);
-  } catch {
-    /* percorso non ancora esistente: i segmenti sono già validati */
+  for (let p = full; ; p = path.dirname(p)) {
+    try {
+      real = fs.realpathSync(p);
+      break;
+    } catch {
+      if (p === realRoot || path.dirname(p) === p) break;
+    }
   }
   if (real !== realRoot && !real.startsWith(realRoot + path.sep)) return null;
   return { key: parts[0], full, depth: parts.length - 1, isRoot: parts.length === 1 };
